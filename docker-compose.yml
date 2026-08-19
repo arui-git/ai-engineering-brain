@@ -1,0 +1,163 @@
+services:
+  proxy-relay:
+    build: ./services/proxy-relay
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      LISTEN_HOST: 172.18.0.1
+      LISTEN_PORT: 17890
+      UPSTREAM_HOST: 127.0.0.1
+      UPSTREAM_PORT: 7890
+
+  qdrant:
+    image: qdrant/qdrant:v1.12.4
+    restart: unless-stopped
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/localhost/6333' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aeb
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: aeb
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aeb"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  kb-mcp:
+    build: ./services/kb-mcp
+    restart: unless-stopped
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      DATABASE_URL: postgresql://aeb:${POSTGRES_PASSWORD}@postgres:5432/aeb
+      HTTP_PROXY: ${KB_HTTP_PROXY:-}
+      HTTPS_PROXY: ${KB_HTTPS_PROXY:-}
+      NO_PROXY: localhost,127.0.0.1,qdrant,postgres,kb-mcp
+      http_proxy: ${KB_HTTP_PROXY:-}
+      https_proxy: ${KB_HTTPS_PROXY:-}
+      no_proxy: localhost,127.0.0.1,qdrant,postgres,kb-mcp
+      HF_HUB_DISABLE_XET: "1"
+      FASTEMBED_CACHE_PATH: /root/.cache/fastembed
+      HF_HUB_DOWNLOAD_TIMEOUT: ${HF_HUB_DOWNLOAD_TIMEOUT:-600}
+      HF_HUB_ETAG_TIMEOUT: ${HF_HUB_ETAG_TIMEOUT:-60}  
+      KB_ALLOW_LEGACY_SCHEMA_ADOPTION: ${KB_ALLOW_LEGACY_SCHEMA_ADOPTION:-0}
+      RERANKER_ENABLED: ${RERANKER_ENABLED:-1}
+      RERANKER_PREWARM: ${RERANKER_PREWARM:-1}
+      LOG_LEVEL: ${KB_LOG_LEVEL:-INFO}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - kb_docs:/data/docs        # 导入的原始文档
+      - model_cache:/root/.cache  # bge 模型缓存
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request;urllib.request.urlopen('http://localhost:8100/healthz')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    depends_on:
+      proxy-relay:
+        condition: service_started
+      qdrant:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+  code-mcp:
+    build: ./services/code-mcp
+    restart: unless-stopped
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      DATABASE_URL: postgresql://aeb:${POSTGRES_PASSWORD}@postgres:5432/aeb
+    volumes:
+      - repos:/data/repos         # 克隆的 git 仓库
+      - model_cache:/root/.cache
+    depends_on:
+      qdrant:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+  mem-mcp:
+    build: ./services/mem-mcp
+    restart: unless-stopped
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      DATABASE_URL: postgresql://aeb:${POSTGRES_PASSWORD}@postgres:5432/aeb
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+    depends_on:
+      qdrant:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+  gateway:
+    build: ./services/gateway
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      # 格式: key1:user_id1,key2:user_id2；迁移兼容，长期使用账户 MCP Key
+      API_KEYS: ${API_KEYS}
+      DATABASE_URL: postgresql://aeb:${POSTGRES_PASSWORD}@postgres:5432/aeb
+      MCP_KEY_ENV_COMPAT: ${MCP_KEY_ENV_COMPAT:-1}
+      KB_MCP_URL: http://kb-mcp:8100
+      CODE_MCP_URL: http://code-mcp:8101
+      MEM_MCP_URL: http://mem-mcp:8102
+    depends_on:
+      kb-mcp:
+        condition: service_healthy
+      code-mcp:
+        condition: service_started
+      mem-mcp:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+
+  admin:
+    build: ./services/admin
+    restart: unless-stopped
+    ports:
+      - "9001:8001"
+    environment:
+      DATABASE_URL: postgresql://aeb:${POSTGRES_PASSWORD}@postgres:5432/aeb
+      ADMIN_KEY: ${ADMIN_KEY}
+      ADMIN_KEY_COMPAT: ${ADMIN_KEY_COMPAT:-1}
+      ADMIN_BOOTSTRAP_ENABLED: ${ADMIN_BOOTSTRAP_ENABLED:-1}
+      ADMIN_BOOTSTRAP_USER: ${ADMIN_BOOTSTRAP_USER:-admin}
+      ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-}
+      ADMIN_SESSION_TTL_SECONDS: ${ADMIN_SESSION_TTL_SECONDS:-28800}
+      ADMIN_SESSION_IDLE_SECONDS: ${ADMIN_SESSION_IDLE_SECONDS:-1800}
+      ADMIN_COOKIE_SECURE: ${ADMIN_COOKIE_SECURE:-0}
+      MCP_KEY_ENCRYPTION_KEY: ${MCP_KEY_ENCRYPTION_KEY}
+      KB_MCP_URL: http://kb-mcp:8100
+      ADMIN_MAX_UPLOAD_BYTES: ${ADMIN_MAX_UPLOAD_BYTES:-26214400}
+    volumes:
+      - kb_docs:/data/docs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kb-mcp:
+        condition: service_healthy
+
+volumes:
+  qdrant_data:
+  pg_data:
+  kb_docs:
+  repos:
+  model_cache:

@@ -1,0 +1,11 @@
+.env
+.claude/
+.playwright-mcp/
+node_modules/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+*.log
+yes.pub
+.DS_Store

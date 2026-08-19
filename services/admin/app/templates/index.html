@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EASTCOM · {% if page == 'accounts' %}账户管理{% elif page == 'mcp-keys' %}MCP 密钥{% else %}知识库{% endif %}</title>
+  <link rel="stylesheet" href="/static/admin.css">
+  <script src="/static/admin.js" defer></script>
+</head>
+<body data-page="{{ page|default('home') }}">
+  <div id="login-view" class="login-shell">
+    <main class="login-card" aria-labelledby="login-title">
+      <div class="login-brand">
+        <img class="brand-logo" src="/static/images/eastcom-logo.png" width="178" height="40" alt="东方通信 EASTCOM">
+        <p class="eyebrow">EASTCOM · AI ENGINEERING BRAIN</p>
+      </div>
+      <h1 id="login-title">知识库管理中心</h1>
+      <p class="muted">使用管理员创建的账户登录。账户仅用于管理页面权限，知识库文档仍为全局共享。</p>
+      <form id="login-form">
+        <div class="form-field"><label for="username">用户名</label><input id="username" name="username" type="text" autocomplete="username" required></div>
+        <div class="form-field"><label for="password">密码</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+        <p class="muted login-help">如果还没有账户，请联系管理员完成初始化或创建账户。</p>
+        <button class="button primary wide" type="submit">登录</button>
+        <p id="login-error" class="form-error" role="alert"></p>
+      </form>
+    </main>
+  </div>
+
+  <div id="app-view" class="app-shell" hidden>
+    <header class="topbar">
+      <div class="brand-lockup">
+        <img class="brand-logo" src="/static/images/eastcom-logo.png" width="178" height="40" alt="东方通信 EASTCOM">
+        <div class="brand-context">
+          <p class="eyebrow">EASTCOM · AI ENGINEERING BRAIN</p>
+          <h1>{% if page == 'accounts' %}账户管理{% elif page == 'mcp-keys' %}MCP 密钥{% else %}知识库{% endif %}</h1>
+        </div>
+      </div>
+      <div class="top-actions">
+        <nav class="page-nav" aria-label="管理页面">
+          <a class="nav-link" data-page-link="home" href="/">首页</a>
+          <a id="accounts-nav" class="nav-link" data-page-link="accounts" href="/accounts">账户管理</a>
+          <a class="nav-link" data-page-link="mcp-keys" href="/mcp-keys">MCP 密钥</a>
+        </nav>
+        <div id="current-user" class="current-user"></div>
+        <div id="kb-state" class="service-state" aria-live="polite">正在检查知识库…</div>
+        <button id="logout-button" class="button ghost" type="button">退出</button>
+      </div>
+    </header>
+
+    <main class="content">
+      <section class="hero panel" aria-labelledby="upload-title" data-page-section="home">
+        <div class="hero-copy">
+          <p class="eyebrow">EASTCOM KNOWLEDGE OPERATIONS</p>
+          <p class="hero-kicker">内部知识库 / 实时索引</p>
+          <h2 id="upload-title">把团队经验，变成可检索的工程记忆。</h2>
+          <p id="upload-hint" class="muted">支持 MD、Markdown、TXT、DOCX。</p>
+        </div>
+        <label id="drop-zone" class="drop-zone" for="file-input" tabindex="0">
+          <span class="drop-icon" aria-hidden="true">＋</span>
+          <strong>拖拽文件到这里</strong>
+          <span>或点击选择一个或多个文件</span>
+          <input id="file-input" type="file" accept=".md,.markdown,.txt,.docx" multiple>
+        </label>
+        <div id="upload-queue" class="upload-queue" aria-live="polite"></div>
+      </section>
+
+      <div class="management-grid" data-page-shell="management">
+      <section id="account-panel" class="panel management-panel page-panel" hidden aria-labelledby="accounts-title" data-page-section="accounts">
+        <div class="section-head"><div><p class="eyebrow">ACCESS CONTROL</p><h2 id="accounts-title">账户管理</h2></div></div>
+        <form id="create-account-form" class="account-form">
+          <label class="account-field">用户名<input id="new-username" required minlength="3" autocomplete="off"></label>
+          <label class="account-field">临时密码<input id="new-password" type="password" required minlength="10" autocomplete="new-password"></label>
+          <label class="account-field">角色<select id="new-role"><option value="operator">operator · 操作员</option><option value="read-only">read-only · 只读</option><option value="admin">admin · 管理员</option></select></label>
+          <button class="button primary" type="submit">创建账户</button>
+        </form>
+        <p id="account-message" class="muted" aria-live="polite"></p>
+        <div class="table-wrap"><table><thead><tr><th>用户名</th><th>角色</th><th>状态</th><th>创建时间</th><th>操作</th></tr></thead><tbody id="accounts-body"></tbody></table></div>
+      </section>
+      <section id="mcp-key-panel" class="panel management-panel page-panel" aria-labelledby="mcp-keys-title" data-page-section="mcp-keys">
+        <div class="section-head"><div><p class="eyebrow">MCP ACCESS</p><h2 id="mcp-keys-title">MCP 接入密钥</h2><p class="muted">用于其他 Agent 连接 <code>/mcp</code>。完整密钥只在创建成功时显示一次。</p></div></div>
+        <form id="create-mcp-key-form" class="mcp-key-form"><label>Key 名称<input id="mcp-key-name" required maxlength="80" placeholder="例如 Claude Code"></label><label>有效期<select id="mcp-key-expiry"><option value="">永不过期</option><option value="30">30 天</option><option value="90">90 天</option><option value="365">365 天</option></select></label><button class="button primary" type="submit">创建 MCP Key</button></form>
+        <p id="mcp-key-message" class="muted" aria-live="polite"></p>
+        <div class="table-wrap"><table><thead><tr><th>名称</th><th>密钥</th><th>状态</th><th>创建时间</th><th>最后使用</th><th>操作</th></tr></thead><tbody id="mcp-keys-body"></tbody></table></div>
+      </section>
+      </div>
+      <section class="stats" aria-label="文档状态概览" data-page-section="home">
+        <article><span>全部文档</span><strong id="stat-total">0</strong></article>
+        <article><span>索引完成</span><strong id="stat-indexed">0</strong></article>
+        <article><span>摄入中</span><strong id="stat-ingesting">0</strong></article>
+        <article><span>需要处理</span><strong id="stat-attention">0</strong></article>
+      </section>
+
+      <section class="panel documents-panel" aria-labelledby="documents-title" data-page-section="home">
+        <div class="section-head">
+          <div><p class="eyebrow">LIBRARY</p><h2 id="documents-title">文档列表</h2></div>
+          <div class="toolbar">
+            <label class="search-field"><span class="sr-only">搜索文档</span><input id="search-input" type="search" placeholder="搜索文件名"></label>
+            <label><span class="sr-only">筛选状态</span><select id="status-filter">
+              <option value="all">全部状态</option><option value="indexed">索引完成</option>
+              <option value="ingesting">摄入中</option><option value="failed">失败</option>
+              <option value="unregistered">待摄入</option><option value="missing_file">文件缺失</option>
+            </select></label>
+            <button id="refresh-button" class="button secondary" type="button">刷新</button>
+          </div>
+        </div>
+        <p id="list-message" class="muted" aria-live="polite"></p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">文件</th><th scope="col">格式</th><th scope="col">状态</th><th scope="col">分块</th><th scope="col">更新时间</th><th scope="col">操作</th></tr></thead>
+            <tbody id="documents-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+    <footer class="site-footer">EASTCOM Internal Knowledge Platform</footer>
+  </div>
+
+  <dialog id="mcp-key-created-dialog">
+    <form method="dialog" class="dialog-card">
+      <p class="eyebrow">MCP KEY CREATED</p><h2>请立即复制并保存</h2>
+      <p class="muted">创建后可复制完整密钥，也可以使用眼睛按钮查看或隐藏。</p>
+      <p class="delete-target key-display"><code id="mcp-key-value"></code><button id="mcp-key-toggle" class="icon-button" type="button" aria-label="显示 Key" title="显示 Key">◉</button></p>
+      <div class="key-dialog-actions"><button id="mcp-key-copy" class="button secondary" type="button">复制 Key</button><button class="button primary" value="close">完成</button></div>
+      <p id="mcp-key-copy-message" class="muted" aria-live="polite"></p>
+    </form>
+  </dialog>
+  <dialog id="mcp-key-delete-dialog">
+    <form method="dialog" class="dialog-card destructive-dialog"><p class="eyebrow">REVOKE MCP KEY</p><h2>撤销 MCP Key？</h2><p>撤销后该 Key 立即失效，已有 Agent 连接会在下一次请求时被拒绝。</p><p class="delete-target"><strong id="mcp-key-delete-name"></strong></p><label class="check-row"><input id="mcp-key-delete-ack" type="checkbox"> 我确认撤销这个 MCP Key</label><button id="mcp-key-delete-submit" class="button danger wide" type="button" disabled>撤销 Key</button><button id="mcp-key-delete-cancel" class="button ghost wide" type="button">取消</button></form>
+  </dialog>
+
+  <dialog id="replace-dialog">
+    <form method="dialog" class="dialog-card">
+      <p class="eyebrow">REPLACE DOCUMENT</p>
+      <h2>覆盖同名文档？</h2>
+      <p><strong id="replace-filename"></strong> 已存在。覆盖后会保存新文件并重新触发摄入。</p>
+      <div class="dialog-actions"><button value="cancel" class="button ghost">取消</button><button id="replace-confirm" value="confirm" class="button danger">覆盖并摄入</button></div>
+    </form>
+  </dialog>
+  <dialog id="account-delete-dialog">
+    <form method="dialog" class="dialog-card destructive-dialog">
+      <p class="eyebrow">DELETE ACCOUNT</p><h2>删除账户？</h2>
+      <p>删除后该账户将无法登录，已有会话也会立即失效。请输入完整用户名确认：</p>
+      <p class="delete-target"><strong id="account-delete-username"></strong></p>
+      <input id="account-delete-input" type="text" autocomplete="off" spellcheck="false">
+      <p id="account-delete-hint" class="form-error" aria-live="polite"></p>
+      <button id="account-delete-submit" class="button danger wide" type="button" disabled>永久删除账户</button>
+      <button id="account-delete-cancel" class="button ghost wide" type="button">取消</button>
+    </form>
+  </dialog>
+  <dialog id="delete-dialog">
+    <form method="dialog" class="dialog-card destructive-dialog">
+      <p class="eyebrow">DELETE DOCUMENT</p>
+      <h2>永久删除文档？</h2>
+      <p>这将同时删除原始文件、数据库元数据和搜索索引。该操作不可恢复。</p>
+      <p class="delete-target"><strong id="delete-filename"></strong></p>
+      <label class="check-row"><input id="delete-ack" type="checkbox"> 我了解此文档及其搜索索引将被永久删除</label>
+      <button id="delete-continue" class="button danger wide" type="button" disabled>继续删除</button>
+      <button id="delete-cancel" class="button ghost wide" type="button">取消</button>
+    </form>
+  </dialog>
+  <dialog id="delete-confirm-dialog">
+    <form method="dialog" class="dialog-card destructive-dialog">
+      <p class="eyebrow">FINAL CONFIRMATION</p>
+      <h2>输入文件名确认</h2>
+      <p>请输入完整文件名（区分大小写）：</p>
+      <p class="delete-target"><strong id="delete-confirm-filename"></strong></p>
+      <label for="delete-name-input" class="sr-only">输入完整文件名</label>
+      <input id="delete-name-input" type="text" autocomplete="off" spellcheck="false">
+      <p id="delete-name-hint" class="form-error" aria-live="polite"></p>
+      <button id="delete-submit" class="button danger wide" type="button" disabled>永久删除</button>
+      <button id="delete-final-cancel" class="button ghost wide" type="button">取消</button>
+    </form>
+  </dialog>
+  <div id="global-status" class="sr-only" aria-live="polite"></div>
+</body>
+</html>
